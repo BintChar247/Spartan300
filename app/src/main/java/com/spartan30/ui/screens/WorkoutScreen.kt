@@ -93,6 +93,7 @@ fun WorkoutScreen(vm: WorkoutViewModel) {
 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = maxWidth >= 600.dp && maxWidth > maxHeight * 0.75f
+        val tall = maxHeight > 700.dp
         when {
             fold.isTabletop -> {
                 // Laptop posture: visuals on the top half, controls on the bottom half.
@@ -153,7 +154,6 @@ fun WorkoutScreen(vm: WorkoutViewModel) {
                         Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        val tall = maxHeight > 700.dp
                         if (tall) {
                             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 RingPanel(state, Modifier.weight(1f).fillMaxWidth())
