@@ -552,6 +552,7 @@ private fun ReadyGateContent(state: WorkoutUiState, gate: ReadyGate, actions: Wo
 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = maxWidth >= 600.dp && maxWidth > maxHeight * 0.75f
+        val tallScreen = maxHeight > 700.dp
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
             Header(state, actions.onEnd)
             Spacer(Modifier.height(6.dp))
@@ -576,7 +577,7 @@ private fun ReadyGateContent(state: WorkoutUiState, gate: ReadyGate, actions: Wo
                 }
             } else {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (maxHeight > 700.dp) {
+                    if (tallScreen) {
                         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             ring(Modifier.weight(1f).fillMaxWidth())
                             demo(Modifier.weight(1f).fillMaxWidth())
