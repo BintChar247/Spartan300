@@ -70,10 +70,14 @@ class CuePlayer(context: Context) : TextToSpeech.OnInitListener {
         if (audioEnabled) tone?.startTone(ToneGenerator.TONE_CDMA_CONFIRM, 700)
     }
 
-    fun speak(text: String) {
+    /** Speaks [text]; with [queue] it waits for the current utterance instead of interrupting it. */
+    fun speak(text: String, queue: Boolean = false) {
         if (!audioEnabled || !ttsReady) return
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "spartan-${text.hashCode()}")
+        val mode = if (queue) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+        tts?.speak(text, mode, null, "spartan-${text.hashCode()}")
     }
+
+    val isSpeaking: Boolean get() = runCatching { tts?.isSpeaking == true }.getOrDefault(false)
 
     fun pulse(durationMs: Long = 60L) {
         if (!hapticEnabled) return

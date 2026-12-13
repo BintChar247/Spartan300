@@ -10,6 +10,9 @@ import com.spartan30.data.Exercise
 import com.spartan30.data.HistoryEntry
 import com.spartan30.data.Interval
 import com.spartan30.data.Phase
+import com.spartan30.data.Quote
+import com.spartan30.data.SpartanWisdom
+import com.spartan30.cues.GoSpartanListener
 import com.spartan30.data.SpartanRepository
 import com.spartan30.data.SpartanSettings
 import com.spartan30.timer.IntervalEngine
@@ -34,6 +37,20 @@ data class SessionResult(
     val stationsTotal: Int,
 )
 
+enum class GateStage { POSITION, ASK }
+
+/** The pause before an exercise: time to get into position, then wait for "Go Spartan". */
+data class ReadyGate(
+    val stage: GateStage,
+    val elapsedMs: Long,
+    val positionMs: Long,
+    val voiceEnabled: Boolean,
+    val listening: Boolean = false,
+    val heard: String? = null,
+) {
+    val positionRemainingMs: Long get() = (positionMs - elapsedMs).coerceAtLeast(0L)
+}
+
 data class WorkoutUiState(
     val active: Boolean = false,
     val index: Int = 0,
@@ -50,6 +67,8 @@ data class WorkoutUiState(
     val mirrored: Boolean = false,
     val switchBannerVisible: Boolean = false,
     val result: SessionResult? = null,
+    val gate: ReadyGate? = null,
+    val quote: Quote? = null,
 ) {
     val intervalRemainingMs: Long get() = (intervalDurationMs - intervalElapsedMs).coerceAtLeast(0L)
     val intervalProgress: Float get() = (intervalRemainingMs.toFloat() / intervalDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
@@ -85,6 +104,29 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
     private var switchFiredForIndex = -1
     private var finalized = false
 
+    // Ready check ("Go Spartan") state
+    private var readyCheck = true
+    private var voiceGo = true
+    private var gatedIndex = -1
+    private var gateStartedAt = 0L
+    private var gateStage: GateStage? = null
+    private var listenAt = 0L
+    private var listening = false
+    private var heard: String? = null
+    private val listener = GoSpartanListener(
+        app,
+        onGo = { go() },
+        onStatus = { isListening, text ->
+            listening = isListening
+            if (text != null) heard = text
+        },
+    )
+
+    // Wisdom quotes, one per rest / ready check, no repeats until all are used.
+    private var quoteOrder: List<Quote> = SpartanWisdom.sessionOrder(0L)
+    private var quoteCursor = 0
+    private val quoteByIndex = HashMap<Int, Quote>()
+
     init {
         viewModelScope.launch {
             settings.collect {
@@ -108,6 +150,9 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearHistory() = viewModelScope.launch { repo.clearHistory() }
+    fun setReadyCheck(v: Boolean) = viewModelScope.launch { repo.setReadyCheck(v) }
+    fun setVoiceGo(v: Boolean) = viewModelScope.launch { repo.setVoiceGo(v) }
+    fun setSpartanFigure(v: Boolean) = viewModelScope.launch { repo.setSpartanFigure(v) }
 
     // ---- Session control -----------------------------------------------------------------
     fun begin() {
@@ -120,6 +165,13 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
         lastCountdownSec = -1L
         switchFiredForIndex = -1
         finalized = false
+        readyCheck = settings.value.readyCheck
+        voiceGo = settings.value.voiceGo
+        clearGateState()
+        gatedIndex = -1
+        quoteOrder = SpartanWisdom.sessionOrder(System.currentTimeMillis())
+        quoteCursor = 0
+        quoteByIndex.clear()
         engine.start()
         _state.value = WorkoutUiState()
         publish(engine.snapshot())
@@ -128,6 +180,10 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePause() {
         if (finalized) return
+        if (gateStage != null) {
+            go()
+            return
+        }
         engine.toggle()
         if (!engine.isRunning) cues.stopSpeech()
         cues.pulse(30)
@@ -136,12 +192,22 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
 
     fun skip() {
         if (finalized) return
+        if (gateStage != null) {
+            // Skipping from the ready check skips the exercise it was guarding.
+            clearGateState()
+            engine.start()
+        }
         engine.skip()
         publish(engine.snapshot())
     }
 
     fun previous() {
         if (finalized) return
+        if (gateStage != null) {
+            clearGateState()
+            engine.start()
+            gatedIndex = -1
+        }
         engine.previous()
         publish(engine.snapshot())
     }
@@ -157,6 +223,31 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Leaves the ready check and starts the exercise (voice "Go Spartan" or the GO button). */
+    fun go() {
+        if (gateStage == null || finalized) return
+        clearGateState()
+        engine.start()
+        cues.transitionTone()
+        cues.doublePulse()
+        cues.speak("Go!")
+        publish(engine.snapshot())
+    }
+
+    private fun clearGateState() {
+        gateStage = null
+        listener.stop()
+        listening = false
+        heard = null
+    }
+
+    private fun quoteFor(index: Int): Quote = quoteByIndex.getOrPut(index) {
+        quoteOrder[quoteCursor++ % quoteOrder.size]
+    }
+
+    private fun Quote.spokenForm(): String =
+        if (author == "Spartan 30") text else text + " " + author.substringBefore(',') + "."
+
     /** End early (after the confirmation dialog). */
     fun endWorkout() {
         if (finalized || !_state.value.active) return
@@ -165,6 +256,7 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Leave the summary and return to Home. */
     fun dismissSession() {
+        clearGateState()
         ticker?.cancel()
         engine.pause()
         _state.value = WorkoutUiState()
@@ -182,7 +274,7 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 processCues(snap)
                 publish(snap)
-                delay(if (snap.running) FRAME_MS else PAUSED_POLL_MS)
+                delay(if (snap.running || gateStage != null) FRAME_MS else PAUSED_POLL_MS)
             }
         }
     }
@@ -192,7 +284,35 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
         if (s.index != lastIndex) {
             lastIndex = s.index
             lastCountdownSec = -1L
+            val ex = interval.exercise
+            if (readyCheck && ex != null && gatedIndex != s.index && s.running) {
+                // Freeze exactly at the start of the exercise and open the ready check.
+                gatedIndex = s.index
+                engine.seekTo(engine.startOf(s.index))
+                engine.pause()
+                gateStage = GateStage.POSITION
+                gateStartedAt = SystemClock.elapsedRealtime()
+                cues.transitionTone()
+                cues.pulse(80)
+                cues.speak("Get into position. " + ex.displayName(lowImpact))
+                return
+            }
             announce(interval)
+        }
+        val stage = gateStage
+        if (stage != null) {
+            val now = SystemClock.elapsedRealtime()
+            if (stage == GateStage.POSITION && now - gateStartedAt >= GATE_POSITION_MS) {
+                gateStage = GateStage.ASK
+                cues.countdownBeep()
+                cues.speak(if (voiceGo && listener.canListen()) "Ready? Say Go Spartan." else "Ready? Tap go.")
+                listenAt = now + LISTEN_DELAY_MS
+            }
+            if (gateStage == GateStage.ASK && voiceGo && !listening && now >= listenAt && !cues.isSpeaking) {
+                listenAt = Long.MAX_VALUE
+                listener.start()
+            }
+            return
         }
         if (!s.running) return
 
@@ -229,6 +349,7 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
                 "Rest. Up next, ${interval.preview?.displayName(lowImpact) ?: "cooldown"}"
         }
         cues.speak(text)
+        if (interval.phase.isRest) cues.speak(quoteFor(lastIndex).spokenForm(), queue = true)
     }
 
     private fun upNextFor(index: Int): Exercise? {
@@ -257,12 +378,24 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
             lowImpact = lowImpact,
             mirrored = mirrored,
             switchBannerVisible = banner,
+            gate = gateStage?.let {
+                ReadyGate(
+                    stage = it,
+                    elapsedMs = SystemClock.elapsedRealtime() - gateStartedAt,
+                    positionMs = GATE_POSITION_MS,
+                    voiceEnabled = voiceGo && listener.canListen(),
+                    listening = listening,
+                    heard = heard,
+                )
+            },
+            quote = if (interval.phase.isRest || gateStage != null) quoteFor(s.index) else null,
         )
     }
 
     private fun finalize(completed: Boolean) {
         if (finalized) return
         finalized = true
+        clearGateState()
         ticker?.cancel()
         engine.pause()
         val s = engine.snapshot()
@@ -306,6 +439,7 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        listener.release()
         cues.release()
         super.onCleared()
     }
@@ -315,5 +449,7 @@ class WorkoutViewModel(app: Application) : AndroidViewModel(app) {
         const val PAUSED_POLL_MS = 120L
         const val BANNER_MS = 2_500L
         const val MIN_LOGGED_SEC = 10
+        const val GATE_POSITION_MS = 5_000L
+        const val LISTEN_DELAY_MS = 1_200L
     }
 }

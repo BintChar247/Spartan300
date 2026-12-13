@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.spartan30.anim.LocalSpartanFigure
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ fun SpartanApp() {
     var route by rememberSaveable { mutableStateOf(Route.SPLASH) }
 
     val workout by workoutVm.state.collectAsStateWithLifecycle()
+    val settings by workoutVm.settings.collectAsStateWithLifecycle()
 
     // Re-sync the route with the ViewModel (e.g. after a process restart or when a session ends).
     LaunchedEffect(workout.result, workout.active) {
@@ -51,6 +54,7 @@ fun SpartanApp() {
         route = Route.HOME
     }
 
+    CompositionLocalProvider(LocalSpartanFigure provides settings.spartanFigure) {
     Box(Modifier.fillMaxSize().background(Spartan.Obsidian)) {
         AnimatedContent(
             targetState = route,
@@ -91,4 +95,5 @@ fun SpartanApp() {
             }
         }
     }
+}
 }

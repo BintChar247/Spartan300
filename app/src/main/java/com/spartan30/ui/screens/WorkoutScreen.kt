@@ -47,12 +47,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spartan30.anim.ExerciseAnimator
 import com.spartan30.data.Phase
+import com.spartan30.data.Quote
+import com.spartan30.workout.GateStage
+import com.spartan30.workout.ReadyGate
+import androidx.compose.ui.draw.alpha
 import com.spartan30.timer.TimeFormat
 import com.spartan30.ui.KeepScreenOn
 import com.spartan30.ui.LocalFoldState
 import com.spartan30.ui.components.ControlButton
 import com.spartan30.ui.components.ControlIcon
 import com.spartan30.ui.components.PhaseBadge
+import com.spartan30.ui.components.PrimaryButton
 import com.spartan30.ui.components.SessionBar
 import com.spartan30.ui.components.SpartanCard
 import com.spartan30.ui.components.TimerRing
@@ -86,6 +91,7 @@ fun WorkoutScreen(vm: WorkoutViewModel) {
         onSkip = vm::skip,
         onAddRest = { vm.addRest() },
         onEnd = { confirmEnd = true },
+        onGo = vm::go,
     )
 
     WorkoutContent(state, actions)
@@ -94,6 +100,11 @@ fun WorkoutScreen(vm: WorkoutViewModel) {
 /** Stateless workout UI, also used by the screenshot previews. */
 @Composable
 fun WorkoutContent(state: WorkoutUiState, actions: WorkoutActions) {
+    val gate = state.gate
+    if (gate != null) {
+        ReadyGateContent(state, gate, actions)
+        return
+    }
     val fold = LocalFoldState.current
     val density = LocalDensity.current
 
@@ -147,6 +158,10 @@ fun WorkoutContent(state: WorkoutUiState, actions: WorkoutActions) {
                         AnimationPanel(state, Modifier.weight(1f).fillMaxWidth())
                         Spacer(Modifier.height(14.dp))
                         UpNextCard(state)
+                        state.quote?.let {
+                            Spacer(Modifier.height(14.dp))
+                            QuoteCard(it)
+                        }
                     }
                 }
             }
@@ -170,7 +185,8 @@ fun WorkoutContent(state: WorkoutUiState, actions: WorkoutActions) {
                             AnimationPanel(state, Modifier.weight(1f).fillMaxHeight())
                         }
                     }
-                    UpNextCard(state, compact = true)
+                    val quote = state.quote
+                    if (quote != null) QuoteCard(quote, compact = true) else UpNextCard(state, compact = true)
                     Spacer(Modifier.height(10.dp))
                     SessionProgress(state)
                     Spacer(Modifier.height(10.dp))
@@ -188,6 +204,7 @@ class WorkoutActions(
     val onSkip: () -> Unit,
     val onAddRest: () -> Unit,
     val onEnd: () -> Unit,
+    val onGo: () -> Unit = {},
 )
 
 @Composable
@@ -434,4 +451,158 @@ private fun EndWorkoutDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             }
         },
     )
+}
+
+
+@Composable
+fun QuoteCard(quote: Quote, modifier: Modifier = Modifier, compact: Boolean = false) {
+    SpartanCard(modifier.fillMaxWidth(), contentPadding = if (compact) 10.dp else 16.dp) {
+        Text("SPARTAN WISDOM", style = MaterialTheme.typography.labelSmall, color = Spartan.BattleRed)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "\u201c${quote.text}\u201d",
+            style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.02.sp),
+            color = Spartan.Bone,
+            maxLines = if (compact) 2 else 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "\u2014 ${quote.author.uppercase()}" + if (quote.source != "Original") "  \u2022  ${quote.source}" else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = Spartan.Ash,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Pause before an exercise: get into position, then "Ready? Say GO SPARTAN". */
+@Composable
+private fun ReadyGateContent(state: WorkoutUiState, gate: ReadyGate, actions: WorkoutActions) {
+    val interval = state.interval ?: return
+    val ex = interval.exercise ?: return
+    val asking = gate.stage == GateStage.ASK
+    val pulse = rememberInfiniteTransition(label = "gate")
+    val glow by pulse.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "glow",
+    )
+
+    val ring: @Composable (Modifier) -> Unit = { m ->
+        BoxWithConstraints(m, contentAlignment = Alignment.Center) {
+            val d = min(maxWidth, maxHeight)
+            TimerRing(
+                progress = if (asking) 1f else gate.positionRemainingMs / gate.positionMs.toFloat(),
+                modifier = Modifier.size(d).alpha(if (asking) 0.55f + 0.45f * glow else 1f),
+                trackWidth = (d.value * 0.05f).coerceIn(6f, 18f).dp,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (asking) {
+                        Text("READY?", style = TimerStyle.copy(fontSize = (d.value * 0.2f).coerceIn(30f, 96f).sp))
+                        Text(
+                            if (gate.voiceEnabled) "SAY \u201cGO SPARTAN\u201d" else "TAP GO",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Spartan.BattleRed,
+                        )
+                    } else {
+                        Text(
+                            "${TimeFormat.ceilSeconds(gate.positionRemainingMs)}",
+                            style = TimerStyle.copy(fontSize = (d.value * 0.32f).coerceIn(40f, 150f).sp),
+                        )
+                        Text("GET INTO POSITION", style = MaterialTheme.typography.labelMedium, color = Spartan.Ash)
+                    }
+                }
+            }
+        }
+    }
+    val demo: @Composable (Modifier) -> Unit = { m ->
+        SpartanCard(m, active = asking, contentPadding = 0.dp) {
+            ExerciseAnimator(
+                kind = ex.animation(state.lowImpact),
+                elapsedMs = gate.elapsedMs,
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+            )
+        }
+    }
+    val bottom: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            state.quote?.let {
+                QuoteCard(it)
+                Spacer(Modifier.height(12.dp))
+            }
+            val status = when {
+                !asking -> "STRETCH, SET YOUR STANCE, BREATHE"
+                !gate.voiceEnabled -> "VOICE START IS OFF \u2022 TAP GO WHEN READY"
+                gate.listening && gate.heard != null -> "HEARD: \u201c${gate.heard.uppercase()}\u201d"
+                gate.listening -> "LISTENING\u2026"
+                else -> "WAITING FOR THE MICROPHONE\u2026"
+            }
+            Text(status, style = MaterialTheme.typography.labelMedium, color = if (gate.listening) Spartan.BattleRed else Spartan.Ash)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PrimaryButton("GO SPARTAN", actions.onGo, Modifier.weight(1f), height = 68.dp)
+                Spacer(Modifier.width(12.dp))
+                ControlButton(ControlIcon.NEXT, "Skip exercise", actions.onSkip, size = 56.dp)
+            }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val wide = maxWidth >= 600.dp && maxWidth > maxHeight * 0.75f
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Header(state, actions.onEnd)
+            Spacer(Modifier.height(6.dp))
+            PhaseBadgeText(if (asking) "READY CHECK" else "POSITION")
+            Text(
+                ex.displayName(state.lowImpact).uppercase(),
+                style = MaterialTheme.typography.displaySmall,
+                color = Spartan.Bone,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(ex.formCue(state.lowImpact), style = MaterialTheme.typography.bodyMedium, color = Spartan.Ash, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            if (wide) {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    ring(Modifier.weight(1f).fillMaxHeight())
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        demo(Modifier.weight(1f).fillMaxWidth())
+                        Spacer(Modifier.height(12.dp))
+                        bottom()
+                    }
+                }
+            } else {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (maxHeight > 700.dp) {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ring(Modifier.weight(1f).fillMaxWidth())
+                            demo(Modifier.weight(1f).fillMaxWidth())
+                        }
+                    } else {
+                        ring(Modifier.weight(1f).fillMaxHeight())
+                        demo(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                bottom()
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhaseBadgeText(text: String) {
+    Box(
+        Modifier
+            .clip(Chamfer)
+            .background(Spartan.Charcoal)
+            .border(1.dp, Spartan.BattleRed, Chamfer)
+            .padding(horizontal = 14.dp, vertical = 5.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = Spartan.Bone)
+    }
 }

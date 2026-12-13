@@ -42,6 +42,7 @@ fun ExerciseAnimator(
     modifier: Modifier = Modifier,
     mirrored: Boolean = false,
     alpha: Float = 1f,
+    spartan: Boolean = LocalSpartanFigure.current,
 ) {
     if (kind == AnimKind.BOX_BREATHING) {
         BoxBreathingGuide(elapsedMs, modifier, alpha)
@@ -66,7 +67,19 @@ fun ExerciseAnimator(
         scale(scaleX = flip, scaleY = 1f, pivot = Offset(originX, floorY)) {
             drawProp(spec, buffers, unit, floorY, originX)
             drawMotionTrail(spec, elapsedMs, buffers, unit, floorY, originX)
-            drawFigure(spec, ::px, unit)
+            if (spartan) {
+                // Where the shoulders were ~90 ms ago drives the cape swing.
+                PoseMath.sample(spec, PoseMath.loopFraction(spec, elapsedMs - 90), buffers.tmpPose)
+                PoseMath.joints(buffers.tmpPose, spec.grounded, buffers.tmpJoints)
+                val j = Joint.SHOULDER_CENTER
+                val lag = Offset(
+                    (buffers.joints[j * 2] - buffers.tmpJoints[j * 2]) * unit,
+                    (buffers.joints[j * 2 + 1] - buffers.tmpJoints[j * 2 + 1]) * unit,
+                )
+                drawSpartanFigure(spec.view, ::px, unit, lag)
+            } else {
+                drawFigure(spec, ::px, unit)
+            }
         }
     }
 }

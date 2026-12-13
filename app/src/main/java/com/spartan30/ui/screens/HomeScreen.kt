@@ -1,6 +1,12 @@
 package com.spartan30.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -55,13 +61,33 @@ fun HomeScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
+    val context = LocalContext.current
+    fun micGranted() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED
+    // Ask for the microphone the first time voice start is needed; the workout starts either way
+    // (without the permission the ready check simply uses the GO button).
+    val beginAfterPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onBegin() }
+    val enableVoice = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        vm.setVoiceGo(granted)
+    }
     HomeContent(
         settings = settings,
         completed = Stats.completedSessions(history),
         streak = Stats.currentStreak(history, LocalDate.now(zone), zone),
         onLowImpact = { vm.setLowImpact(it) },
         onCues = { vm.setCues(it) },
-        onBegin = onBegin,
+        onReadyCheck = { vm.setReadyCheck(it) },
+        onVoiceGo = { on ->
+            if (on && !micGranted()) enableVoice.launch(Manifest.permission.RECORD_AUDIO) else vm.setVoiceGo(on)
+        },
+        onSpartanFigure = { vm.setSpartanFigure(it) },
+        onBegin = {
+            if (settings.readyCheck && settings.voiceGo && !micGranted()) {
+                beginAfterPermission.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                onBegin()
+            }
+        },
         onQuickTimer = onQuickTimer,
         onHistory = onHistory,
     )
@@ -75,6 +101,9 @@ fun HomeContent(
     streak: Int,
     onLowImpact: (Boolean) -> Unit,
     onCues: (Boolean) -> Unit,
+    onReadyCheck: (Boolean) -> Unit,
+    onVoiceGo: (Boolean) -> Unit,
+    onSpartanFigure: (Boolean) -> Unit,
     onBegin: () -> Unit,
     onQuickTimer: () -> Unit,
     onHistory: () -> Unit,
@@ -134,6 +163,28 @@ fun HomeContent(
                         "3-2-1 beeps, spoken exercise names, vibration pulses",
                         settings.audioEnabled || settings.hapticEnabled,
                         onCues,
+                    )
+                    SpearDivider(Modifier.fillMaxWidth().height(6.dp))
+                    ToggleRow(
+                        "Ready check",
+                        "Pause before each exercise: 5s to get in position, then go when you're ready",
+                        settings.readyCheck,
+                        onReadyCheck,
+                    )
+                    if (settings.readyCheck) {
+                        ToggleRow(
+                            "Voice start",
+                            "Say \u201cGO SPARTAN\u201d to start each exercise (uses the microphone)",
+                            settings.voiceGo,
+                            onVoiceGo,
+                        )
+                    }
+                    SpearDivider(Modifier.fillMaxWidth().height(6.dp))
+                    ToggleRow(
+                        "Spartan warrior figure",
+                        "Helmet, crest and cape. Off for the classic stick figure",
+                        settings.spartanFigure,
+                        onSpartanFigure,
                     )
                 }
                 Spacer(Modifier.height(12.dp))

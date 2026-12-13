@@ -24,6 +24,9 @@ import com.spartan30.anim.ExerciseAnimator
 import com.spartan30.data.DefaultPlan
 import com.spartan30.data.Phase
 import com.spartan30.data.SpartanSettings
+import com.spartan30.data.SpartanWisdom
+import com.spartan30.workout.GateStage
+import com.spartan30.workout.ReadyGate
 import com.spartan30.quick.QuickPhase
 import com.spartan30.quick.QuickTimerState
 import com.spartan30.ui.components.EmblemStyle
@@ -99,13 +102,13 @@ class ScreenPreviewTest {
 
     @Test
     fun home_cover() = shot("01-home-cover") {
-        HomeContent(SpartanSettings(), completed = 12, streak = 4, {}, {}, {}, {}, {})
+        HomeContent(SpartanSettings(), completed = 12, streak = 4, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     @Test
     @Config(qualifiers = INNER)
     fun home_inner() = shot("02-home-inner") {
-        HomeContent(SpartanSettings(lowImpact = true), completed = 12, streak = 4, {}, {}, {}, {}, {})
+        HomeContent(SpartanSettings(lowImpact = true), completed = 12, streak = 4, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     @Test
@@ -140,6 +143,36 @@ class ScreenPreviewTest {
     @Config(qualifiers = INNER)
     fun workout_box_breathing_inner() = shot("08-workout-box-breathing-inner") {
         WorkoutContent(workoutState(indexOf("Nasal Box Breathing"), 2_600), noActions)
+    }
+
+    private fun gateState(name: String, stage: GateStage, elapsed: Long, heard: String? = null): WorkoutUiState {
+        val i = indexOf(name)
+        return workoutState(i, 0, running = false).copy(
+            gate = ReadyGate(stage, elapsed, 5_000L, voiceEnabled = true, listening = stage == GateStage.ASK, heard = heard),
+            quote = SpartanWisdom.quotes[1],
+        )
+    }
+
+    @Test
+    fun ready_check_position_cover() = shot("14-ready-check-position-cover") {
+        WorkoutContent(gateState("Pike Push-Ups", GateStage.POSITION, 2_300), noActions)
+    }
+
+    @Test
+    fun ready_check_go_spartan_cover() = shot("15-ready-check-go-spartan-cover") {
+        WorkoutContent(gateState("Jump Squats", GateStage.ASK, 7_000, heard = "go spar"), noActions)
+    }
+
+    @Test
+    @Config(qualifiers = INNER)
+    fun ready_check_inner() = shot("16-ready-check-inner") {
+        WorkoutContent(gateState("Burpees", GateStage.ASK, 6_400), noActions)
+    }
+
+    @Test
+    fun rest_with_quote_cover() = shot("17-rest-quote-cover") {
+        val rest = timeline.indexOfFirst { it.phase == Phase.REST && it.preview?.name == "Mountain Climbers" }
+        WorkoutContent(workoutState(rest, 8_000).copy(quote = SpartanWisdom.quotes[6]), noActions)
     }
 
     @Test
@@ -184,17 +217,28 @@ class ScreenPreviewTest {
         }
     }
 
+    private var spartanSheet = true
+
+    @Test
+    @Config(qualifiers = "w900dp-h1300dp-mdpi")
+    fun classic_animations_sheet() {
+        spartanSheet = false
+        sheet("13b-all-animations-classic")
+    }
+
     /** All 31 animations at one moment, as a contact sheet. */
     @Test
     @Config(qualifiers = "w900dp-h1300dp-mdpi")
-    fun all_animations_sheet() = shot("13-all-animations") {
+    fun all_animations_sheet() = sheet("13-all-animations")
+
+    private fun sheet(name: String) = shot(name) {
         val kinds = AnimKind.entries
         Column(Modifier.padding(8.dp)) {
             kinds.chunked(5).forEach { row ->
                 Row {
                     row.forEach { kind ->
                         Column(Modifier.size(176.dp, 182.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            ExerciseAnimator(kind, elapsedMs = 1_300L, modifier = Modifier.size(170.dp, 150.dp))
+                            ExerciseAnimator(kind, elapsedMs = 1_300L, modifier = Modifier.size(170.dp, 150.dp), spartan = spartanSheet)
                             Text(kind.name.replace('_', ' '), color = Spartan.Ash, fontSize = 10.sp)
                         }
                     }
