@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Spartan30" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/obsidian</item>
+        <item name="android:statusBarColor">@color/obsidian</item>
+        <item name="android:navigationBarColor">@color/obsidian</item>
+        <item name="android:colorAccent">@color/crimson</item>
+        <item name="android:colorPrimary">@color/crimson</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
