@@ -55,7 +55,8 @@ fun ExerciseAnimator(
         PoseMath.sample(spec, frac, buffers.pose)
         PoseMath.joints(buffers.pose, spec.grounded, buffers.joints)
 
-        val unit = min(size.width / 1.25f, size.height / 1.12f)
+        // Fits a standing figure with arms overhead (~1.1 units tall) above the floor line.
+        val unit = min(size.width / 1.25f, size.height / 1.3f)
         val floorY = size.height * 0.88f
         val originX = size.width / 2f
 
