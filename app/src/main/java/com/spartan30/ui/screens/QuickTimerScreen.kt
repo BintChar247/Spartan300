@@ -47,6 +47,30 @@ import com.spartan30.ui.theme.TimerStyle
 fun QuickTimerScreen(vm: QuickTimerViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     if (state.active) KeepScreenOn()
+    QuickTimerContent(
+        state = state,
+        actions = QuickTimerActions(
+            adjustWork = vm::adjustWork, adjustRest = vm::adjustRest, adjustRounds = vm::adjustRounds,
+            start = vm::start, togglePause = vm::togglePause, skip = vm::skip, reset = vm::reset,
+        ),
+        onBack = onBack,
+    )
+}
+
+class QuickTimerActions(
+    val adjustWork: (Int) -> Unit,
+    val adjustRest: (Int) -> Unit,
+    val adjustRounds: (Int) -> Unit,
+    val start: () -> Unit,
+    val togglePause: () -> Unit,
+    val skip: () -> Unit,
+    val reset: () -> Unit,
+)
+
+/** Stateless quick-timer UI, also used by the screenshot previews. */
+@Composable
+fun QuickTimerContent(state: QuickTimerState, actions: QuickTimerActions, onBack: () -> Unit) {
+    val vm = actions
 
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -67,7 +91,7 @@ fun QuickTimerScreen(vm: QuickTimerViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Setup(state: QuickTimerState, vm: QuickTimerViewModel) {
+private fun Setup(state: QuickTimerState, vm: QuickTimerActions) {
     val total = QuickTimerPlan.build(state.workSec, state.restSec, state.rounds).sumOf { it.durationSec }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Stepper("Work", TimeFormat.mmss(state.workSec.toLong()), { vm.adjustWork(-5) }, { vm.adjustWork(5) })
@@ -79,12 +103,12 @@ private fun Setup(state: QuickTimerState, vm: QuickTimerViewModel) {
             color = Spartan.Ash,
         )
         Spacer(Modifier.height(8.dp))
-        PrimaryButton("Start", vm::start, Modifier.fillMaxWidth())
+        PrimaryButton("Start", vm.start, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun Running(state: QuickTimerState, vm: QuickTimerViewModel, modifier: Modifier) {
+private fun Running(state: QuickTimerState, vm: QuickTimerActions, modifier: Modifier) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             state.phase.label,
@@ -116,18 +140,18 @@ private fun Running(state: QuickTimerState, vm: QuickTimerViewModel, modifier: M
         SessionBar(state.sessionProgress, Modifier.fillMaxWidth())
         Spacer(Modifier.height(16.dp))
         if (state.phase == QuickPhase.DONE) {
-            OutlineButton("New timer", vm::reset, Modifier.fillMaxWidth())
+            OutlineButton("New timer", vm.reset, Modifier.fillMaxWidth())
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                ControlButton(ControlIcon.CLOSE, "Reset", vm::reset, size = 52.dp)
+                ControlButton(ControlIcon.CLOSE, "Reset", vm.reset, size = 52.dp)
                 ControlButton(
                     if (state.running) ControlIcon.PAUSE else ControlIcon.PLAY,
                     if (state.running) "Pause" else "Resume",
-                    vm::togglePause,
+                    vm.togglePause,
                     size = 76.dp,
                     primary = true,
                 )
-                ControlButton(ControlIcon.NEXT, "Skip", vm::skip, size = 52.dp)
+                ControlButton(ControlIcon.NEXT, "Skip", vm.skip, size = 52.dp)
             }
         }
     }

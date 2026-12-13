@@ -88,6 +88,12 @@ fun WorkoutScreen(vm: WorkoutViewModel) {
         onEnd = { confirmEnd = true },
     )
 
+    WorkoutContent(state, actions)
+}
+
+/** Stateless workout UI, also used by the screenshot previews. */
+@Composable
+fun WorkoutContent(state: WorkoutUiState, actions: WorkoutActions) {
     val fold = LocalFoldState.current
     val density = LocalDensity.current
 
@@ -176,7 +182,7 @@ fun WorkoutScreen(vm: WorkoutViewModel) {
     }
 }
 
-private class WorkoutActions(
+class WorkoutActions(
     val onToggle: () -> Unit,
     val onPrevious: () -> Unit,
     val onSkip: () -> Unit,

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spartan30.data.DefaultPlan
+import com.spartan30.data.SpartanSettings
 import com.spartan30.data.Stats
 import com.spartan30.ui.components.EmblemStyle
 import com.spartan30.ui.components.OutlineButton
@@ -54,8 +55,30 @@ fun HomeScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
-    val completed = Stats.completedSessions(history)
-    val streak = Stats.currentStreak(history, LocalDate.now(zone), zone)
+    HomeContent(
+        settings = settings,
+        completed = Stats.completedSessions(history),
+        streak = Stats.currentStreak(history, LocalDate.now(zone), zone),
+        onLowImpact = { vm.setLowImpact(it) },
+        onCues = { vm.setCues(it) },
+        onBegin = onBegin,
+        onQuickTimer = onQuickTimer,
+        onHistory = onHistory,
+    )
+}
+
+/** Stateless home UI, also used by the screenshot previews. */
+@Composable
+fun HomeContent(
+    settings: SpartanSettings,
+    completed: Int,
+    streak: Int,
+    onLowImpact: (Boolean) -> Unit,
+    onCues: (Boolean) -> Unit,
+    onBegin: () -> Unit,
+    onQuickTimer: () -> Unit,
+    onHistory: () -> Unit,
+) {
 
     BoxWithConstraints(
         Modifier
@@ -103,14 +126,14 @@ fun HomeScreen(
                         "Low-impact",
                         "No jumping: air squats, step-back burpees, standard push-ups",
                         settings.lowImpact,
-                        { vm.setLowImpact(it) },
+                        onLowImpact,
                     )
                     SpearDivider(Modifier.fillMaxWidth().height(6.dp))
                     ToggleRow(
                         "Audio & haptics",
                         "3-2-1 beeps, spoken exercise names, vibration pulses",
                         settings.audioEnabled || settings.hapticEnabled,
-                        { vm.setCues(it) },
+                        onCues,
                     )
                 }
                 Spacer(Modifier.height(12.dp))

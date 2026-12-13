@@ -43,7 +43,21 @@ android {
     }
 
     testOptions {
-        unitTests.isReturnDefaultValues = true
+        unitTests {
+            isReturnDefaultValues = true
+            isIncludeAndroidResources = true
+            // Screenshot previews (Robolectric + Roborazzi) only run with -Ppreviews:
+            //   ./gradlew testDebugUnitTest -Ppreviews   -> app/build/previews/*.png
+            all { test ->
+                if (project.hasProperty("previews")) {
+                    test.filter.includeTestsMatching("com.spartan30.preview.*")
+                    test.systemProperty("roborazzi.test.record", "true")
+                    test.maxHeapSize = "3g"
+                } else {
+                    test.exclude("**/preview/**")
+                }
+            }
+        }
     }
 }
 
@@ -66,4 +80,10 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.androidx.test.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

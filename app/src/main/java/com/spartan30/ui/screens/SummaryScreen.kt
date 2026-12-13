@@ -36,6 +36,7 @@ import com.spartan30.ui.components.SpartanEmblem
 import com.spartan30.ui.components.SpearDivider
 import com.spartan30.ui.components.StatTile
 import com.spartan30.ui.theme.Spartan
+import com.spartan30.workout.SessionResult
 import com.spartan30.workout.WorkoutViewModel
 import java.time.LocalDate
 import java.time.ZoneId
@@ -48,6 +49,26 @@ fun SummaryScreen(vm: WorkoutViewModel, onHome: () -> Unit, onHistory: () -> Uni
     val zone = ZoneId.systemDefault()
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(1200, easing = FastOutSlowInEasing)) }
+    SummaryContent(
+        result = result,
+        streak = Stats.currentStreak(history, LocalDate.now(zone), zone),
+        completedSessions = Stats.completedSessions(history),
+        reveal = reveal.value,
+        onHome = onHome,
+        onHistory = onHistory,
+    )
+}
+
+/** Stateless summary UI, also used by the screenshot previews. */
+@Composable
+fun SummaryContent(
+    result: SessionResult,
+    streak: Int,
+    completedSessions: Int,
+    reveal: Float,
+    onHome: () -> Unit,
+    onHistory: () -> Unit,
+) {
 
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -58,7 +79,7 @@ fun SummaryScreen(vm: WorkoutViewModel, onHome: () -> Unit, onHistory: () -> Uni
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SpartanEmblem(size = 170.dp, style = EmblemStyle.BADGE, reveal = reveal.value)
+            SpartanEmblem(size = 170.dp, style = EmblemStyle.BADGE, reveal = reveal)
             Spacer(Modifier.height(12.dp))
             Text(
                 if (result.completed) "VICTORY" else "WORKOUT ENDED",
@@ -81,8 +102,8 @@ fun SummaryScreen(vm: WorkoutViewModel, onHome: () -> Unit, onHistory: () -> Uni
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("${Stats.currentStreak(history, LocalDate.now(zone), zone)}", "Day streak", Modifier.weight(1f))
-                StatTile("${Stats.completedSessions(history)}", "Sessions completed", Modifier.weight(1f))
+                StatTile("$streak", "Day streak", Modifier.weight(1f))
+                StatTile("$completedSessions", "Sessions completed", Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
             Text(
