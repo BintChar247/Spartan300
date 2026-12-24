@@ -1,0 +1,49 @@
+name: iPhone web app
+
+# Tests web/ and publishes web/app to GitHub Pages, where an iPhone installs it from Safari.
+# One-time setup: Settings > Pages > Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main, claude/spartan30-app]
+    paths: ["web/**", ".github/workflows/iphone-web-app.yml"]
+  pull_request:
+    paths: ["web/**", "app/src/main/java/com/spartan30/data/**", ".github/workflows/iphone-web-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-web-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm test
+        working-directory: web
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      # A new cache name per release is what makes installed copies update.
+      - run: sed -i "s/__BUILD__/${GITHUB_SHA::12}/" web/app/sw.js
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/app
+      - id: deployment
+        uses: actions/deploy-pages@v5

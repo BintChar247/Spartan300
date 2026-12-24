@@ -1,10 +1,32 @@
 # Spartan 30
 
-A native Android app (Kotlin, Jetpack Compose, Material 3) that guides you through a 30-minute,
+An Android app (Kotlin, Jetpack Compose, Material 3) and an iPhone web app that guide you through a 30-minute,
 zero-equipment bodyweight workout with Canvas-drawn exercise animations and a drift-free interval
 timer. Strictly black and red, Spartan 300 style. Fully offline: no network, no login, no SDKs.
 
-## Build
+## iPhone
+
+The iPhone version is a web app in `web/app`: same workout, figure, ready check and quotes, no
+App Store or Apple developer account. To install it:
+
+1. On the iPhone, open **https://bintchar247.github.io/Spartan300/** in Safari.
+2. Tap Share (on newer iPhones, tap ••• first), then **Add to Home Screen**, then **Add**.
+3. Open Spartan 30 from its icon. It runs full screen and works offline.
+
+What differs from Android: no vibration (iPhones don't allow it for web apps), and the timer
+pauses if you lock the phone or switch apps. If iOS closes the app meanwhile, Home offers Resume.
+
+`.github/workflows/iphone-web-app.yml` tests and publishes it on every change to the default
+branch, once Settings > Pages > Source is set to "GitHub Actions". To work on it:
+
+```bash
+cd web && npm test                      # Node 22+, no dependencies
+python3 -m http.server -d web/app 8000  # from the repository root
+```
+
+The workout and quotes are kept in step with the Kotlin sources by `web/tests/parity.test.mjs`.
+
+## Build (Android)
 
 Requirements: JDK 17 and the Android SDK (platform 35).
 
@@ -38,7 +60,7 @@ tests, uploads the APK as an artifact, and publishes it as a `debug-<branch>` pr
 ### Editing animations
 
 Poses are authored as joint angles in `tools/gen_poses.py`. Re-run it to regenerate the Kotlin
-keyframes and a contact sheet for visual QA:
+and JavaScript keyframes and a contact sheet for visual QA:
 
 ```bash
 python3 tools/gen_poses.py --sheet /tmp/poses.png
